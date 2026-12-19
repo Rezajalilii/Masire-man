@@ -32,7 +32,6 @@
   <!-- Lucide Icons & Chart.js (از jsDelivr بدون نیاز به فیلترشکن) -->
   <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <style>
     body {
@@ -963,25 +962,33 @@
       }
     }
 
-    // ==================== ۳. همگام‌سازی ابری مستقیم بدون فیلترشکن (Supabase SDK) ====================
-    let supabaseClient = null;
+    // ==================== ۳. همگام‌سازی ابری مستقیم بدون کتابخانه جانبی (Supabase REST) ====================
     let lastSyncError = '';
 
     function isCloudConfigured() {
       return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
     }
 
-    function getSupabaseClient() {
-      if (supabaseClient) return supabaseClient;
-      if (!isCloudConfigured() || !window.supabase?.createClient) return null;
-      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false,
-          detectSessionInUrl: false
-        }
-      });
-      return supabaseClient;
+    function getCloudHeaders(extra = {}) {
+      const headers = {
+        'apikey': SUPABASE_ANON_KEY,
+        'Accept': 'application/json',
+        ...extra
+      };
+      // کلیدهای جدید sb_publishable_ فقط روی هدر apikey ارسال می‌شوند
+      if (!SUPABASE_ANON_KEY.startsWith('sb_')) {
+        headers['Authorization'] = `Bearer ${SUPABASE_ANON_KEY}`;
+      }
+      return headers;
+    }
+
+    async function extractFetchError(res) {
+      try {
+        const body = await res.json();
+        return body?.message || body?.error || body?.hint || `HTTP ${res.status}`;
+      } catch {
+        return `HTTP ${res.status}`;
+      }
     }
 
     function setSyncStatus(mode, text, detail = '') {
@@ -1025,19 +1032,26 @@
     }
 
     async function pushToCloud() {
-      const client = getSupabaseClient();
-      if (!client) return false;
+      if (!isCloudConfigured()) return false;
       try {
         setSyncStatus('syncing');
-        const { error } = await client
-          .from('masire_man_data')
-          .upsert({
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/masire_man_data?on_conflict=id`, {
+          method: 'POST',
+          cache: 'no-store',
+          headers: getCloudHeaders({
+            'Content-Type': 'application/json',
+            'Prefer': 'resolution=merge-duplicates,return=minimal'
+          }),
+          body: JSON.stringify({
             id: PERSONAL_SYNC_KEY,
             data: state,
             updated_at: state.updatedAt || Date.now()
-          }, { onConflict: 'id' });
+          })
+        });
 
-        if (error) throw error;
+        if (!res.ok) {
+          throw new Error(await extractFetchError(res));
+        }
         setSyncStatus('cloud', 'همگام‌سازی ابری فعال');
         return true;
       } catch (err) {
@@ -1050,21 +1064,21 @@
 
     async function pullFromCloud(notify = false) {
       if (!isCloudConfigured() || isSyncingNow) return;
-      const client = getSupabaseClient();
-      if (!client) {
-        setSyncStatus('local', 'آفلاین (ذخیره محلی)', 'کتابخانه ابری بارگذاری نشد');
-        if (notify) showToast('کتابخانه ابری بارگذاری نشد؛ اتصال اینترنت را بررسی کن.');
-        return;
-      }
       isSyncingNow = true;
       try {
-        const { data: remote, error } = await client
-          .from('masire_man_data')
-          .select('id, data, updated_at')
-          .eq('id', PERSONAL_SYNC_KEY)
-          .maybeSingle();
+        const url = `${SUPABASE_URL}/rest/v1/masire_man_data?id=eq.${encodeURIComponent(PERSONAL_SYNC_KEY)}&select=id,data,updated_at`;
+        const res = await fetch(url, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: getCloudHeaders()
+        });
 
-        if (error) throw error;
+        if (!res.ok) {
+          throw new Error(await extractFetchError(res));
+        }
+
+        const rows = await res.json();
+        const remote = Array.isArray(rows) ? rows[0] : null;
 
         if (remote && remote.data) {
           const remoteUpdated = Number(remote.updated_at) || 0;
