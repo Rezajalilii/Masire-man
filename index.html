@@ -467,7 +467,7 @@
               <div class="flex-1">
                 <!-- ماه‌های شمسی بالا -->
                 <div id="heatmapMonths" class="flex justify-between text-[10px] font-bold text-slate-400 mb-1.5 px-1"></div>
-                <!-- شبکه ۱۶ ستون در ۷ ردیف -->
+                <!-- شبکه ۱۳ ستون در ۷ ردیف -->
                 <div id="heatmapGrid" class="grid grid-flow-col grid-rows-7 gap-1.5 w-max"></div>
               </div>
             </div>
@@ -563,9 +563,12 @@
             <i data-lucide="database" class="w-4 h-4 text-emerald-500"></i> مدیریت داده‌ها و پشتیبان‌گیری
           </h3>
           <p id="settingsSyncDesc" class="text-xs text-slate-500 dark:text-slate-400">
-            داده‌های شما به صورت خودکار همگام‌سازی می‌شوند. همچنین می‌توانید هر زمان فایل پشتیبان (JSON) تهیه کنید.
+            داده‌های شما به صورت خودکار و هوشمند بین تمام دستگاه‌ها ادغام و همگام‌سازی می‌شوند.
           </p>
           <div class="flex flex-wrap gap-2.5">
+            <button onclick="manualSync()" class="px-4 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1.5">
+              <i data-lucide="refresh-cw" class="w-4 h-4"></i> همگام‌سازی الان
+            </button>
             <button onclick="exportJSON()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-1.5">
               <i data-lucide="download" class="w-4 h-4"></i> دریافت بکاپ (JSON)
             </button>
@@ -658,13 +661,14 @@
   <!-- Toast -->
   <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold shadow-xl opacity-0 pointer-events-none transition-all duration-300"></div>
 
-  <!-- اسکریپت اصلی + همگام‌سازی ابری بدون نیاز به فیلترشکن (Supabase) -->
+  <!-- اسکریپت اصلی + همگام‌سازی ابری هوشمند هم‌زمان بین چند دستگاه (Supabase REST) -->
   <script>
     // ==================== تنظیمات همگام‌سازی ابری شخصی (Supabase) ====================
     const SUPABASE_URL = 'https://fiqoikrvvfcptcfojhnc.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_ZmU9fI05JeGKi2mnacwSFg_9E15AyrO';
     const PERSONAL_SYNC_KEY = 'masire-man-1406-personal';
     const LOCAL_STORAGE_KEY = 'masire_man_state_v3';
+    const LOCAL_THEME_KEY = 'masire_man_dark_mode';
 
     // ==================== ۱. موتور تقویم شمسی (جلالی) ====================
     const JALALI_MONTHS = [
@@ -741,6 +745,10 @@
       return `${y}-${m}-${d}`;
     }
 
+    function getTodayISO() {
+      return dateToISO(new Date());
+    }
+
     function isoToDate(iso) {
       const [y, m, d] = iso.split('-').map(Number);
       return new Date(y, m - 1, d, 12, 0, 0);
@@ -811,7 +819,6 @@
     }
 
     // ==================== ۲. وضعیت و ساختار داده‌ها ====================
-    const TODAY_ISO = dateToISO(new Date());
     const DEFAULT_TARGET_ISO = jalaliToISO(1406, 4, 10); // ۱۰ تیر ۱۴۰۶
     const COLOR_PALETTE = [
       '#6366f1', '#10b981', '#f59e0b', '#0ea5e9',
@@ -826,7 +833,8 @@
           color: '#6366f1',
           targetHours: 400,
           isPersonal: false,
-          subItems: ['زیست‌شناسی', 'شیمی', 'فیزیک', 'ریاضی', 'زمین‌شناسی']
+          subItems: ['زیست‌شناسی', 'شیمی', 'فیزیک', 'ریاضی', 'زمین‌شناسی'],
+          updatedAt: 0
         },
         {
           id: 'cat-tests',
@@ -834,7 +842,8 @@
           color: '#10b981',
           targetHours: 350,
           isPersonal: false,
-          subItems: ['زیست‌شناسی', 'شیمی', 'فیزیک', 'ریاضی', 'زمین‌شناسی', 'آزمون جامع']
+          subItems: ['زیست‌شناسی', 'شیمی', 'فیزیک', 'ریاضی', 'زمین‌شناسی', 'آزمون جامع'],
+          updatedAt: 0
         },
         {
           id: 'cat-videos',
@@ -842,7 +851,8 @@
           color: '#f59e0b',
           targetHours: 200,
           isPersonal: false,
-          subItems: ['زیست‌شناسی', 'شیمی', 'فیزیک', 'ریاضی', 'دروس عمومی']
+          subItems: ['زیست‌شناسی', 'شیمی', 'فیزیک', 'ریاضی', 'دروس عمومی'],
+          updatedAt: 0
         },
         {
           id: 'cat-general',
@@ -850,7 +860,8 @@
           color: '#0ea5e9',
           targetHours: 180,
           isPersonal: false,
-          subItems: ['ادبیات فارسی', 'زبان انگلیسی', 'عربی', 'دینی', 'سلامت و بهداشت', 'هویت اجتماعی']
+          subItems: ['ادبیات فارسی', 'زبان انگلیسی', 'عربی', 'دینی', 'سلامت و بهداشت', 'هویت اجتماعی'],
+          updatedAt: 0
         },
         {
           id: 'cat-personal',
@@ -858,7 +869,8 @@
           color: '#64748b',
           targetHours: 0,
           isPersonal: true,
-          subItems: ['ورزش و سلامت', 'استراحت و تفریح', 'امور شخصی']
+          subItems: ['ورزش و سلامت', 'استراحت و تفریح', 'امور شخصی'],
+          updatedAt: 0
         }
       ];
     }
@@ -867,23 +879,26 @@
       return {
         settings: {
           examTitle: 'مسیر من',
-          startDate: TODAY_ISO,
+          startDate: getTodayISO(),
           targetDate: DEFAULT_TARGET_ISO,
           dailyGoalHours: 8,
-          darkMode: false
+          updatedAt: 0
         },
         categories: getDefaultCategories(),
         routines: [],
-        routineChecks: {}, // { 'YYYY-MM-DD': ['routineId', ...] }
-        tasks: [],         // [{ id, date, title, catId, subItem, done }]
-        sessions: [],      // [{ id, date, catId, subItem, minutes, tests, note }]
+        routineChecks: {},          // { 'YYYY-MM-DD': ['routineId', ...] }
+        routineChecksUpdatedAt: {}, // { 'YYYY-MM-DD': timestamp }
+        tasks: [],                  // [{ id, date, title, catId, subItem, done, updatedAt }]
+        sessions: [],               // [{ id, date, catId, subItem, minutes, tests, note, updatedAt }]
+        deletedIds: {},             // { [id]: timestamp }
+        resetAt: 0,
         updatedAt: 0
       };
     }
 
     let state = createDefaultState();
     let activeTab = 'dashboard';
-    let selectedDateISO = TODAY_ISO;
+    let selectedDateISO = getTodayISO();
     let selectedHeatmapISO = null;
 
     // وضعیت تایمر زنده
@@ -896,16 +911,24 @@
     let mainCatDoughnutInstance = null;
     let subjectBarChartInstance = null;
 
-    // وضعیت همگام‌سازی ابری (Supabase REST)
-    let pushDebounceTimer = null;
-    let isApplyingRemote = false;
+    // وضعیت همگام‌سازی ابری (ادغام هوشمند چنددستگاهی)
+    let syncDebounceTimer = null;
     let isSyncingNow = false;
+    let pendingSyncRequest = false;
+    let lastSyncError = '';
 
-    // اطمینان از وجود فیلدهای جدید در داده‌های قدیمی
+    // اطمینان از وجود تمام فیلدها و سازگاری با داده‌های قدیمی
     function normalizeState(raw) {
       const def = createDefaultState();
+      const rawSettings = raw?.settings || {};
       const merged = {
-        settings: { ...def.settings, ...(raw?.settings || {}) },
+        settings: {
+          examTitle: rawSettings.examTitle || def.settings.examTitle,
+          startDate: rawSettings.startDate || def.settings.startDate,
+          targetDate: rawSettings.targetDate || def.settings.targetDate,
+          dailyGoalHours: Number(rawSettings.dailyGoalHours) || def.settings.dailyGoalHours,
+          updatedAt: Number(rawSettings.updatedAt) || 0
+        },
         categories: Array.isArray(raw?.categories) && raw.categories.length
           ? raw.categories.map(c => ({
               id: c.id || ('cat-' + Math.random().toString(36).slice(2, 8)),
@@ -913,23 +936,35 @@
               color: c.color || '#6366f1',
               targetHours: Number(c.targetHours) || 0,
               isPersonal: Boolean(c.isPersonal),
-              subItems: Array.isArray(c.subItems) ? c.subItems : []
+              subItems: Array.isArray(c.subItems) ? c.subItems : [],
+              updatedAt: Number(c.updatedAt) || 0
             }))
           : def.categories,
-        routines: Array.isArray(raw?.routines) ? raw.routines : [],
-        routineChecks: raw?.routineChecks && typeof raw.routineChecks === 'object' ? raw.routineChecks : {},
-        tasks: Array.isArray(raw?.tasks) ? raw.tasks : [],
-        sessions: Array.isArray(raw?.sessions) ? raw.sessions : [],
+        routines: Array.isArray(raw?.routines)
+          ? raw.routines.map(r => ({ ...r, updatedAt: Number(r.updatedAt) || 0 }))
+          : [],
+        routineChecks: raw?.routineChecks && typeof raw.routineChecks === 'object' ? { ...raw.routineChecks } : {},
+        routineChecksUpdatedAt: raw?.routineChecksUpdatedAt && typeof raw.routineChecksUpdatedAt === 'object'
+          ? { ...raw.routineChecksUpdatedAt }
+          : {},
+        tasks: Array.isArray(raw?.tasks)
+          ? raw.tasks.map(t => ({ ...t, updatedAt: Number(t.updatedAt) || 0 }))
+          : [],
+        sessions: Array.isArray(raw?.sessions)
+          ? raw.sessions.map(s => ({ ...s, updatedAt: Number(s.updatedAt) || 0 }))
+          : [],
+        deletedIds: raw?.deletedIds && typeof raw.deletedIds === 'object' ? { ...raw.deletedIds } : {},
+        resetAt: Number(raw?.resetAt) || 0,
         updatedAt: Number(raw?.updatedAt) || 0
       };
 
-      // اضافه کردن دروس جدید پیشنهادی اگر بخش‌های پیش‌فرض وجود دارند
+      // اضافه کردن دروس پیشنهادی در صورت نبودن (فقط برای دسته‌های پیش‌فرض دست‌نخورده)
       const testsCat = merged.categories.find(c => c.id === 'cat-tests');
-      if (testsCat && !testsCat.subItems.includes('زمین‌شناسی')) {
+      if (testsCat && !testsCat.updatedAt && !testsCat.subItems.includes('زمین‌شناسی')) {
         testsCat.subItems.push('زمین‌شناسی');
       }
       const genCat = merged.categories.find(c => c.id === 'cat-general');
-      if (genCat) {
+      if (genCat && !genCat.updatedAt) {
         if (!genCat.subItems.includes('سلامت و بهداشت')) genCat.subItems.push('سلامت و بهداشت');
         if (!genCat.subItems.includes('هویت اجتماعی')) genCat.subItems.push('هویت اجتماعی');
       }
@@ -941,7 +976,12 @@
       try {
         const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
         if (raw) {
-          state = normalizeState(JSON.parse(raw));
+          const parsed = JSON.parse(raw);
+          // انتقال تنظیم تم قدیمی به کلید مستقل هر دستگاه
+          if (localStorage.getItem(LOCAL_THEME_KEY) === null && typeof parsed?.settings?.darkMode === 'boolean') {
+            localStorage.setItem(LOCAL_THEME_KEY, parsed.settings.darkMode ? '1' : '0');
+          }
+          state = normalizeState(parsed);
         }
       } catch (err) {
         console.warn('خطا در خواندن حافظه محلی:', err);
@@ -957,14 +997,12 @@
       } catch (err) {
         console.warn('خطا در ذخیره محلی:', err);
       }
-      if (syncToCloud && !isApplyingRemote && isCloudConfigured()) {
-        scheduleCloudPush();
+      if (syncToCloud && isCloudConfigured()) {
+        scheduleCloudSync();
       }
     }
 
-    // ==================== ۳. همگام‌سازی ابری مستقیم بدون کتابخانه جانبی (Supabase REST) ====================
-    let lastSyncError = '';
-
+    // ==================== ۳. موتور ادغام هوشمند و همگام‌سازی ابری (Supabase REST) ====================
     function isCloudConfigured() {
       return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
     }
@@ -975,7 +1013,6 @@
         'Accept': 'application/json',
         ...extra
       };
-      // کلیدهای جدید sb_publishable_ فقط روی هدر apikey ارسال می‌شوند
       if (!SUPABASE_ANON_KEY.startsWith('sb_')) {
         headers['Authorization'] = `Bearer ${SUPABASE_ANON_KEY}`;
       }
@@ -991,6 +1028,156 @@
       }
     }
 
+    function mergeById(localArr, remoteArr, deletedIds, minTime) {
+      const map = new Map();
+      const isDeleted = (id, itemTime) => {
+        const delTime = Number(deletedIds[id]) || 0;
+        return delTime > 0 && delTime >= (Number(itemTime) || 0);
+      };
+
+      for (const item of (remoteArr || [])) {
+        if (!item?.id) continue;
+        const t = Number(item.updatedAt) || 0;
+        if (minTime > 0 && t < minTime) continue;
+        if (isDeleted(item.id, t)) continue;
+        map.set(item.id, item);
+      }
+
+      for (const item of (localArr || [])) {
+        if (!item?.id) continue;
+        const t = Number(item.updatedAt) || 0;
+        if (minTime > 0 && t < minTime) continue;
+        if (isDeleted(item.id, t)) continue;
+        if (map.has(item.id)) {
+          const existing = map.get(item.id);
+          if (t >= (Number(existing.updatedAt) || 0)) {
+            map.set(item.id, item);
+          }
+        } else {
+          map.set(item.id, item);
+        }
+      }
+
+      return Array.from(map.values());
+    }
+
+    function mergeStates(localRaw, remoteRaw) {
+      const local = normalizeState(localRaw);
+      const remote = normalizeState(remoteRaw);
+
+      const localReset = Number(local.resetAt) || 0;
+      const remoteReset = Number(remote.resetAt) || 0;
+      const effectiveReset = Math.max(localReset, remoteReset);
+
+      // ادغام لیست آیتم‌های حذف‌شده
+      const deletedIds = { ...remote.deletedIds };
+      for (const [id, ts] of Object.entries(local.deletedIds || {})) {
+        deletedIds[id] = Math.max(Number(deletedIds[id]) || 0, Number(ts) || 0);
+      }
+
+      // ادغام جلسات، کارها و روتین‌ها (اجتماع دو دستگاه بدون حذف اطلاعات همدیگر)
+      const sessions = mergeById(local.sessions, remote.sessions, deletedIds, effectiveReset);
+      const tasks = mergeById(local.tasks, remote.tasks, deletedIds, effectiveReset);
+      const routines = mergeById(local.routines, remote.routines, deletedIds, effectiveReset);
+
+      // ادغام بخش‌ها و درس‌ها
+      let categories = mergeById(local.categories, remote.categories, deletedIds, 0);
+      if (!categories.length) categories = getDefaultCategories();
+
+      // ادغام تیک روتین‌های روزانه برای هر تاریخ
+      const routineChecks = {};
+      const routineChecksUpdatedAt = {};
+      const allDates = new Set([
+        ...Object.keys(remote.routineChecks || {}),
+        ...Object.keys(local.routineChecks || {})
+      ]);
+      for (const date of allDates) {
+        const lTime = Number(local.routineChecksUpdatedAt?.[date]) || 0;
+        const rTime = Number(remote.routineChecksUpdatedAt?.[date]) || 0;
+        const maxT = Math.max(lTime, rTime);
+        if (effectiveReset > 0 && maxT < effectiveReset) continue;
+
+        if (lTime === 0 && rTime === 0) {
+          routineChecks[date] = Array.from(new Set([
+            ...(remote.routineChecks?.[date] || []),
+            ...(local.routineChecks?.[date] || [])
+          ]));
+        } else if (lTime >= rTime) {
+          routineChecks[date] = [...(local.routineChecks?.[date] || [])];
+          routineChecksUpdatedAt[date] = lTime;
+        } else {
+          routineChecks[date] = [...(remote.routineChecks?.[date] || [])];
+          routineChecksUpdatedAt[date] = rTime;
+        }
+      }
+
+      // ادغام تنظیمات (جدیدترین تغییر تنظیمات برنده است)
+      const lSetT = Number(local.settings?.updatedAt) || 0;
+      const rSetT = Number(remote.settings?.updatedAt) || 0;
+      const settings = rSetT > lSetT ? { ...remote.settings } : { ...local.settings };
+
+      return {
+        settings,
+        categories,
+        routines,
+        routineChecks,
+        routineChecksUpdatedAt,
+        tasks,
+        sessions,
+        deletedIds,
+        resetAt: effectiveReset,
+        updatedAt: Math.max(Number(local.updatedAt) || 0, Number(remote.updatedAt) || 0)
+      };
+    }
+
+    function canonicalSyncSnapshot(st) {
+      const sortById = arr => [...(arr || [])].sort((x, y) => String(x.id).localeCompare(String(y.id)));
+      const sortObj = obj => {
+        const out = {};
+        Object.keys(obj || {}).sort().forEach(k => {
+          out[k] = Array.isArray(obj[k]) ? [...obj[k]].sort() : obj[k];
+        });
+        return out;
+      };
+      return JSON.stringify({
+        settings: {
+          examTitle: st.settings?.examTitle || '',
+          startDate: st.settings?.startDate || '',
+          targetDate: st.settings?.targetDate || '',
+          dailyGoalHours: Number(st.settings?.dailyGoalHours) || 8
+        },
+        categories: sortById(st.categories).map(c => ({
+          id: c.id,
+          name: c.name,
+          color: c.color,
+          targetHours: Number(c.targetHours) || 0,
+          isPersonal: Boolean(c.isPersonal),
+          subItems: [...(c.subItems || [])]
+        })),
+        routines: sortById(st.routines).map(r => ({ id: r.id, title: r.title })),
+        routineChecks: sortObj(st.routineChecks),
+        tasks: sortById(st.tasks).map(t => ({
+          id: t.id,
+          date: t.date,
+          title: t.title,
+          catId: t.catId,
+          subItem: t.subItem,
+          done: Boolean(t.done)
+        })),
+        sessions: sortById(st.sessions).map(s => ({
+          id: s.id,
+          date: s.date,
+          catId: s.catId,
+          subItem: s.subItem,
+          minutes: Number(s.minutes) || 0,
+          tests: Number(s.tests) || 0,
+          note: s.note || ''
+        })),
+        deletedIds: sortObj(st.deletedIds),
+        resetAt: Number(st.resetAt) || 0
+      });
+    }
+
     function setSyncStatus(mode, text, detail = '') {
       const dotDesktop = document.getElementById('syncDotDesktop');
       const txtDesktop = document.getElementById('syncTextDesktop');
@@ -1004,7 +1191,7 @@
         if (txtDesktop) txtDesktop.textContent = text || 'همگام‌سازی ابری فعال';
         if (badgeMobile) badgeMobile.className = 'flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold';
         if (txtMobile) txtMobile.textContent = 'ابری فعال';
-        if (desc) desc.textContent = 'همگام‌سازی ابری فعال است؛ تغییرات شما بدون نیاز به فیلترشکن بین گوشی و لپ‌تاپ ذخیره و به‌روزرسانی می‌شوند.';
+        if (desc) desc.textContent = 'همگام‌سازی ابری فعال است؛ تغییرات شما هم‌زمان و هوشمند بین گوشی و لپ‌تاپ ادغام و ذخیره می‌شوند.';
       } else if (mode === 'syncing') {
         if (dotDesktop) dotDesktop.className = 'w-2 h-2 rounded-full bg-indigo-500 animate-ping';
         if (txtDesktop) txtDesktop.textContent = 'در حال همگام‌سازی...';
@@ -1024,47 +1211,43 @@
       }
     }
 
-    function scheduleCloudPush() {
-      clearTimeout(pushDebounceTimer);
-      pushDebounceTimer = setTimeout(() => {
-        pushToCloud();
-      }, 350);
+    function scheduleCloudSync() {
+      clearTimeout(syncDebounceTimer);
+      syncDebounceTimer = setTimeout(() => {
+        syncWithCloud({ notify: false, showBusy: true });
+      }, 150);
     }
 
-    async function pushToCloud() {
-      if (!isCloudConfigured()) return false;
-      try {
-        setSyncStatus('syncing');
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/masire_man_data?on_conflict=id`, {
-          method: 'POST',
-          cache: 'no-store',
-          headers: getCloudHeaders({
-            'Content-Type': 'application/json',
-            'Prefer': 'resolution=merge-duplicates,return=minimal'
-          }),
-          body: JSON.stringify({
-            id: PERSONAL_SYNC_KEY,
-            data: state,
-            updated_at: state.updatedAt || Date.now()
-          })
-        });
-
-        if (!res.ok) {
-          throw new Error(await extractFetchError(res));
-        }
-        setSyncStatus('cloud', 'همگام‌سازی ابری فعال');
-        return true;
-      } catch (err) {
-        const msg = err?.message || String(err);
-        console.warn('خطا در ارسال به فضای ابری:', err);
-        setSyncStatus('local', 'آفلاین (ذخیره محلی)', msg);
-        return false;
+    async function pushMergedState(mergedState) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/masire_man_data?on_conflict=id`, {
+        method: 'POST',
+        cache: 'no-store',
+        keepalive: true,
+        headers: getCloudHeaders({
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates,return=minimal'
+        }),
+        body: JSON.stringify({
+          id: PERSONAL_SYNC_KEY,
+          data: mergedState,
+          updated_at: mergedState.updatedAt || Date.now()
+        })
+      });
+      if (!res.ok) {
+        throw new Error(await extractFetchError(res));
       }
     }
 
-    async function pullFromCloud(notify = false) {
-      if (!isCloudConfigured() || isSyncingNow) return;
+    async function syncWithCloud({ notify = false, showBusy = false } = {}) {
+      if (!isCloudConfigured()) return;
+      if (isSyncingNow) {
+        pendingSyncRequest = true;
+        return;
+      }
+
       isSyncingNow = true;
+      if (showBusy || notify) setSyncStatus('syncing');
+
       try {
         const url = `${SUPABASE_URL}/rest/v1/masire_man_data?id=eq.${encodeURIComponent(PERSONAL_SYNC_KEY)}&select=id,data,updated_at`;
         const res = await fetch(url, {
@@ -1078,36 +1261,58 @@
         }
 
         const rows = await res.json();
-        const remote = Array.isArray(rows) ? rows[0] : null;
+        const remoteRow = Array.isArray(rows) ? rows[0] : null;
+        const localBeforeSnap = canonicalSyncSnapshot(state);
 
-        if (remote && remote.data) {
-          const remoteUpdated = Number(remote.updated_at) || 0;
-          const localUpdated = Number(state.updatedAt) || 0;
+        if (remoteRow && remoteRow.data) {
+          const remoteNormalized = normalizeState(remoteRow.data);
+          const remoteBeforeSnap = canonicalSyncSnapshot(remoteNormalized);
+          const merged = mergeStates(state, remoteNormalized);
+          const mergedSnap = canonicalSyncSnapshot(merged);
 
-          if (remoteUpdated > localUpdated) {
-            isApplyingRemote = true;
-            state = normalizeState(remote.data);
-            state.updatedAt = remoteUpdated;
-            applyTheme();
+          // اگر داده جدیدی از دستگاه دیگر آمده، بلافاصله روی صفحه اعمال کن
+          if (mergedSnap !== localBeforeSnap) {
+            state = merged;
             saveState(false);
             renderAll();
-            isApplyingRemote = false;
-          } else if (localUpdated > remoteUpdated) {
-            await pushToCloud();
           }
-        } else if ((state.updatedAt || 0) > 0) {
-          await pushToCloud();
+
+          // اگر این دستگاه داده جدیدتری داشت، نسخه ادغام‌شده را روی ابر ذخیره کن
+          if (mergedSnap !== remoteBeforeSnap) {
+            merged.updatedAt = Date.now();
+            state = merged;
+            saveState(false);
+            await pushMergedState(merged);
+          }
+        } else {
+          // اولین بار: ایجاد رکورد ابری
+          const hasAnyData =
+            state.sessions.length > 0 ||
+            state.tasks.length > 0 ||
+            state.routines.length > 0 ||
+            state.updatedAt > 0;
+          if (hasAnyData || notify) {
+            state.updatedAt = state.updatedAt || Date.now();
+            saveState(false);
+            await pushMergedState(state);
+          }
         }
 
         setSyncStatus('cloud', 'همگام‌سازی ابری فعال');
-        if (notify) showToast('همگام‌سازی ابری با موفقیت انجام شد!');
+        if (notify) {
+          showToast(`همگام‌سازی انجام شد! (${toFaDigits(state.sessions.length)} جلسه، ${toFaDigits(state.tasks.length)} کار)`);
+        }
       } catch (err) {
         const msg = err?.message || String(err);
-        console.warn('خطا در دریافت از فضای ابری:', err);
+        console.warn('خطا در همگام‌سازی ابری:', err);
         setSyncStatus('local', 'آفلاین (ذخیره محلی)', msg);
         if (notify) showToast(`خطای همگام‌سازی: ${msg}`);
       } finally {
         isSyncingNow = false;
+        if (pendingSyncRequest) {
+          pendingSyncRequest = false;
+          setTimeout(() => syncWithCloud({ notify: false, showBusy: false }), 250);
+        }
       }
     }
 
@@ -1116,7 +1321,7 @@
         showToast('داده‌ها به صورت محلی ذخیره می‌شوند.');
         return;
       }
-      pullFromCloud(true);
+      syncWithCloud({ notify: true, showBusy: true });
     }
 
     function initCloudSync() {
@@ -1124,16 +1329,17 @@
         setSyncStatus('local', 'ذخیره خودکار محلی');
         return;
       }
-      pullFromCloud(false);
+      syncWithCloud({ notify: false, showBusy: true });
 
-      // همگام‌سازی خودکار هنگام بازگشت به صفحه یا اتصال مجدد اینترنت
+      // همگام‌سازی خودکار هنگام بازگشت به صفحه، وصل شدن اینترنت و هر ۸ ثانیه
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') pullFromCloud(false);
+        if (document.visibilityState === 'visible') syncWithCloud({ notify: false, showBusy: false });
       });
-      window.addEventListener('online', () => pullFromCloud(false));
+      window.addEventListener('focus', () => syncWithCloud({ notify: false, showBusy: false }));
+      window.addEventListener('online', () => syncWithCloud({ notify: false, showBusy: true }));
       setInterval(() => {
-        if (document.visibilityState === 'visible') pullFromCloud(false);
-      }, 25000);
+        if (document.visibilityState === 'visible') syncWithCloud({ notify: false, showBusy: false });
+      }, 8000);
     }
 
     // ==================== ۴. منطق محاسبات و سطوح رنگی نقشه حرارتی ====================
@@ -1162,16 +1368,6 @@
       return map;
     }
 
-    /**
-     * طیف رنگی اختصاصی عملکرد روزانه:
-     * ۰ ساعت: خنثی
-     * تا ۲ ساعت: قرمز (#ef4444)
-     * تا ۴ ساعت: نارنجی (#f97316)
-     * تا ۶ ساعت: زرد (#eab308)
-     * تا ۸ ساعت: سبز (#22c55e)
-     * تا ۱۰ ساعت: سبز پررنگ (#15803d)
-     * بالای ۱۰ ساعت: لجند درخشان
-     */
     function getTierInfo(hours) {
       if (hours <= 0) {
         return {
@@ -1205,10 +1401,11 @@
     }
 
     function calculateStreak(dailyMinutesMap) {
+      const todayISO = getTodayISO();
       let streak = 0;
-      let cursor = TODAY_ISO;
+      let cursor = todayISO;
       if ((dailyMinutesMap[cursor] || 0) <= 0) {
-        cursor = addDaysISO(TODAY_ISO, -1);
+        cursor = addDaysISO(todayISO, -1);
       }
       while ((dailyMinutesMap[cursor] || 0) > 0) {
         streak++;
@@ -1217,10 +1414,14 @@
       return streak;
     }
 
-    // ==================== ۵. رابط کاربری عمومی (تم، تب‌ها، Toast، مودال) ====================
+    // ==================== ۵. رابط کاربری عمومی (تم مستقل هر دستگاه، تب‌ها، Toast، مودال) ====================
+    function isDarkModeEnabled() {
+      return localStorage.getItem(LOCAL_THEME_KEY) === '1';
+    }
+
     function applyTheme() {
       const html = document.documentElement;
-      const isDark = Boolean(state.settings.darkMode);
+      const isDark = isDarkModeEnabled();
       html.classList.toggle('dark', isDark);
       html.classList.toggle('light', !isDark);
       document.querySelectorAll('.theme-icon').forEach(el => {
@@ -1230,9 +1431,9 @@
     }
 
     function toggleDarkMode() {
-      state.settings.darkMode = !state.settings.darkMode;
+      const next = !isDarkModeEnabled();
+      localStorage.setItem(LOCAL_THEME_KEY, next ? '1' : '0');
       applyTheme();
-      saveState();
       if (activeTab === 'analytics') renderAnalyticsCharts();
     }
 
@@ -1246,7 +1447,7 @@
       toast._timer = setTimeout(() => {
         toast.classList.remove('opacity-100');
         toast.classList.add('opacity-0', 'pointer-events-none');
-      }, 2600);
+      }, 2800);
     }
 
     function openModal(id) {
@@ -1307,15 +1508,16 @@
 
     // ==================== ۶. رندر داشبورد ====================
     function renderDashboard() {
+      const todayISO = getTodayISO();
       const dailyMins = getDailyStudyMinutesMap();
       const dailyTests = getDailyTestsMap();
 
-      const startISO = state.settings.startDate || TODAY_ISO;
+      const startISO = state.settings.startDate || todayISO;
       const targetISO = state.settings.targetDate || DEFAULT_TARGET_ISO;
 
       const totalDays = Math.max(1, diffDaysISO(startISO, targetISO));
-      const daysPassed = Math.max(0, diffDaysISO(startISO, TODAY_ISO));
-      const daysRemaining = Math.max(0, diffDaysISO(TODAY_ISO, targetISO));
+      const daysPassed = Math.max(0, diffDaysISO(startISO, todayISO));
+      const daysRemaining = Math.max(0, diffDaysISO(todayISO, targetISO));
       const pct = Math.min(100, Math.max(0, Math.round((daysPassed / totalDays) * 100)));
 
       document.getElementById('dashExamTitle').textContent = state.settings.examTitle || 'مسیر من';
@@ -1328,7 +1530,7 @@
       document.getElementById('dashTimelineBar').style.width = `${pct}%`;
 
       // آمار امروز (فقط بخش‌های درسی)
-      const todayMins = dailyMins[TODAY_ISO] || 0;
+      const todayMins = dailyMins[todayISO] || 0;
       const todayHours = todayMins / 60;
       const goalHours = Number(state.settings.dailyGoalHours) || 8;
       const todayPct = Math.min(100, Math.round((todayHours / goalHours) * 100));
@@ -1337,14 +1539,14 @@
       document.getElementById('dashTodayHours').textContent = `${formatHours(todayMins)} ساعت`;
       document.getElementById('dashDailyGoalText').textContent = `از ${toFaDigits(goalHours)} ساعت هدف`;
       document.getElementById('dashTodayHoursBar').style.width = `${todayPct}%`;
-      document.getElementById('dashTodayTests').textContent = toFaDigits(dailyTests[TODAY_ISO] || 0);
+      document.getElementById('dashTodayTests').textContent = toFaDigits(dailyTests[todayISO] || 0);
 
       const badge = document.getElementById('dashTodayTierBadge');
       badge.textContent = todayHours > 0 ? tier.label : 'شروع کن!';
       badge.className = `px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white ${tier.isLegend ? 'hm-legend-glow' : ''}`;
       badge.style.backgroundColor = tier.isLegend ? '' : tier.color;
 
-      // تعادل دروس (مجموع ساعات هر درس در تمام بخش‌های درسی)
+      // تعادل دروس
       const subjectTotals = {};
       state.categories.filter(c => !c.isPersonal).forEach(cat => {
         cat.subItems.forEach(sub => {
@@ -1411,11 +1613,15 @@
       const mainEl = document.getElementById(mainSelectId);
       const subEl = document.getElementById(subSelectId);
       if (!mainEl || !subEl) return;
+      const prevSub = subEl.value;
       const cat = state.categories.find(c => c.id === mainEl.value);
       const items = cat?.subItems?.length ? cat.subItems : ['عمومی'];
       subEl.innerHTML = items.map(item =>
         `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`
       ).join('');
+      if (prevSub && items.includes(prevSub)) {
+        subEl.value = prevSub;
+      }
     }
 
     function changeDay(delta) {
@@ -1423,8 +1629,8 @@
       renderDaily();
     }
 
-    function jumpToDate(iso = TODAY_ISO) {
-      selectedDateISO = iso || TODAY_ISO;
+    function jumpToDate(iso = getTodayISO()) {
+      selectedDateISO = iso || getTodayISO();
       if (activeTab !== 'daily') {
         switchTab('daily');
       } else {
@@ -1435,8 +1641,8 @@
     function renderDaily() {
       populateCategorySelects();
 
-      // عنوان تاریخ روز
-      const diff = diffDaysISO(TODAY_ISO, selectedDateISO);
+      const todayISO = getTodayISO();
+      const diff = diffDaysISO(todayISO, selectedDateISO);
       let relLabel = formatJalaliDayMonth(selectedDateISO);
       if (diff === 0) relLabel = 'امروز';
       else if (diff === -1) relLabel = 'دیروز';
@@ -1445,7 +1651,6 @@
       document.getElementById('dailyDateTitle').textContent = relLabel;
       document.getElementById('dailyDateFull').textContent = formatJalaliFull(selectedDateISO);
 
-      // مجموع ساعات مطالعه این روز (فقط بخش‌های درسی)
       const daySessions = state.sessions.filter(s => s.date === selectedDateISO);
       const dayStudyMins = daySessions
         .filter(s => !isCategoryPersonal(s.catId))
@@ -1457,7 +1662,6 @@
       badge.className = `px-3.5 py-2 rounded-xl text-xs font-extrabold text-white shadow-sm ${tier.isLegend ? 'hm-legend-glow' : ''}`;
       badge.style.backgroundColor = tier.isLegend ? '' : tier.color;
 
-      // لیست جلسات این روز
       document.getElementById('dailySessionsCount').textContent = `${toFaDigits(daySessions.length)} جلسه`;
       const sessList = document.getElementById('dailySessionsList');
       if (!daySessions.length) {
@@ -1497,7 +1701,6 @@
         }).join('');
       }
 
-      // روتین‌های ثابت روزانه
       const checkedRoutines = state.routineChecks[selectedDateISO] || [];
       const routinesList = document.getElementById('routinesList');
       if (!state.routines.length) {
@@ -1521,7 +1724,6 @@
         }).join('');
       }
 
-      // کارهای شناور امروز
       const dayTasks = state.tasks.filter(t => t.date === selectedDateISO);
       const doneCount = dayTasks.filter(t => t.done).length;
       document.getElementById('dailyTasksCount').textContent = `${toFaDigits(doneCount)} از ${toFaDigits(dayTasks.length)} انجام‌شده`;
@@ -1609,15 +1811,17 @@
       const subItem = document.getElementById('logSubItem').value;
       const note = document.getElementById('manualNote').value.trim();
       const tests = Number(document.getElementById('manualTests').value) || 0;
+      const now = Date.now();
 
       state.sessions.push({
-        id: 'sess-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        id: 'sess-' + now + '-' + Math.random().toString(36).slice(2, 6),
         date: selectedDateISO,
         catId,
         subItem,
         minutes: mins,
         tests,
-        note
+        note,
+        updatedAt: now
       });
 
       resetTimer();
@@ -1643,15 +1847,17 @@
 
       const catId = document.getElementById('logMainCat').value;
       const subItem = document.getElementById('logSubItem').value;
+      const now = Date.now();
 
       state.sessions.push({
-        id: 'sess-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        id: 'sess-' + now + '-' + Math.random().toString(36).slice(2, 6),
         date: selectedDateISO,
         catId,
         subItem,
         minutes: totalMins,
         tests,
-        note
+        note,
+        updatedAt: now
       });
 
       document.getElementById('manualH').value = '';
@@ -1667,6 +1873,7 @@
 
     function deleteSession(id) {
       state.sessions = state.sessions.filter(s => s.id !== id);
+      state.deletedIds[id] = Date.now();
       saveState();
       renderDaily();
       renderDashboard();
@@ -1678,9 +1885,11 @@
       const input = document.getElementById('newRoutineInput');
       const title = input.value.trim();
       if (!title) return;
+      const now = Date.now();
       state.routines.push({
-        id: 'rt-' + Date.now(),
-        title
+        id: 'rt-' + now + '-' + Math.random().toString(36).slice(2, 5),
+        title,
+        updatedAt: now
       });
       input.value = '';
       saveState();
@@ -1695,12 +1904,14 @@
       } else {
         state.routineChecks[selectedDateISO] = [...list, id];
       }
+      state.routineChecksUpdatedAt[selectedDateISO] = Date.now();
       saveState();
       renderDaily();
     }
 
     function deleteRoutine(id) {
       state.routines = state.routines.filter(r => r.id !== id);
+      state.deletedIds[id] = Date.now();
       saveState();
       renderDaily();
     }
@@ -1710,13 +1921,15 @@
       const titleEl = document.getElementById('newTaskTitle');
       const title = titleEl.value.trim();
       if (!title) return;
+      const now = Date.now();
       state.tasks.push({
-        id: 'tsk-' + Date.now(),
+        id: 'tsk-' + now + '-' + Math.random().toString(36).slice(2, 5),
         date: selectedDateISO,
         title,
         catId: document.getElementById('taskMainCat').value,
         subItem: document.getElementById('taskSubItem').value,
-        done: false
+        done: false,
+        updatedAt: now
       });
       titleEl.value = '';
       saveState();
@@ -1726,13 +1939,17 @@
 
     function toggleTask(id) {
       const t = state.tasks.find(x => x.id === id);
-      if (t) t.done = !t.done;
+      if (t) {
+        t.done = !t.done;
+        t.updatedAt = Date.now();
+      }
       saveState();
       renderDaily();
     }
 
     function deleteTask(id) {
       state.tasks = state.tasks.filter(x => x.id !== id);
+      state.deletedIds[id] = Date.now();
       saveState();
       renderDaily();
     }
@@ -1844,6 +2061,7 @@
       const isPersonal = document.getElementById('catPersonalCheck').checked;
       if (!name) return;
 
+      const now = Date.now();
       if (id) {
         const cat = state.categories.find(c => c.id === id);
         if (cat) {
@@ -1851,15 +2069,17 @@
           cat.targetHours = targetHours;
           cat.color = color;
           cat.isPersonal = isPersonal;
+          cat.updatedAt = now;
         }
       } else {
         state.categories.push({
-          id: 'cat-' + Date.now(),
+          id: 'cat-' + now + '-' + Math.random().toString(36).slice(2, 5),
           name,
           targetHours,
           color,
           isPersonal,
-          subItems: ['عمومی']
+          subItems: ['عمومی'],
+          updatedAt: now
         });
       }
 
@@ -1877,6 +2097,7 @@
       }
       openConfirm('حذف بخش اصلی', 'آیا از حذف این بخش مطمئنی؟ جلسات قبلی آن حفظ می‌شوند.', () => {
         state.categories = state.categories.filter(c => c.id !== catId);
+        state.deletedIds[catId] = Date.now();
         saveState();
         renderCategories();
         renderDashboard();
@@ -1891,6 +2112,7 @@
       const cat = state.categories.find(c => c.id === catId);
       if (cat && !cat.subItems.includes(val)) {
         cat.subItems.push(val);
+        cat.updatedAt = Date.now();
         saveState();
         renderCategories();
         showToast(`«${val}» اضافه شد.`);
@@ -1902,6 +2124,7 @@
       const cat = state.categories.find(c => c.id === catId);
       if (!cat) return;
       cat.subItems = cat.subItems.filter(s => s !== subName);
+      cat.updatedAt = Date.now();
       saveState();
       renderCategories();
     }
@@ -1931,13 +2154,10 @@
       const monthsBar = document.getElementById('heatmapMonths');
       if (!grid || !monthsBar) return;
 
-      // محاسبه ۱۳ هفته (۹۱ روز) طوری که ردیف اول همیشه شنبه باشد
-      // در JS: شنبه = 6، یکشنبه = 0، ...، جمعه = 5
-      // تبدیل به اندیس هفته ایرانی (شنبه = 0 تا جمعه = 6): (day + 1) % 7
-      const todayDate = isoToDate(TODAY_ISO);
+      const todayISO = getTodayISO();
+      const todayDate = isoToDate(todayISO);
       const todayPersianIdx = (todayDate.getDay() + 1) % 7;
-      // پایان ستون آخر را جمعه همین هفته قرار می‌دهیم و ۱۲ هفته قبلش برمی‌گردیم (مجموع ۱۳ ستون)
-      const endOfWeekISO = addDaysISO(TODAY_ISO, 6 - todayPersianIdx);
+      const endOfWeekISO = addDaysISO(todayISO, 6 - todayPersianIdx);
       const startISO = addDaysISO(endOfWeekISO, -(13 * 7 - 1));
 
       const cells = [];
@@ -1946,7 +2166,7 @@
 
       for (let i = 0; i < 13 * 7; i++) {
         const iso = addDaysISO(startISO, i);
-        const isFuture = diffDaysISO(TODAY_ISO, iso) > 0;
+        const isFuture = diffDaysISO(todayISO, iso) > 0;
         const mins = dailyMins[iso] || 0;
         const hours = mins / 60;
         const tier = getTierInfo(hours);
@@ -1959,7 +2179,7 @@
           }
         }
 
-        const isToday = iso === TODAY_ISO;
+        const isToday = iso === todayISO;
         const cellBg = isFuture
           ? 'bg-slate-100/50 dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 opacity-40'
           : tier.cellClass;
@@ -2003,6 +2223,7 @@
     function renderAnalyticsCharts() {
       if (typeof Chart === 'undefined') return;
 
+      const todayISO = getTodayISO();
       const isDark = document.documentElement.classList.contains('dark');
       const textColor = isDark ? '#cbd5e1' : '#475569';
       const gridColor = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.2)';
@@ -2014,7 +2235,7 @@
       const data14 = [];
       const colors14 = [];
       for (let i = 13; i >= 0; i--) {
-        const iso = addDaysISO(TODAY_ISO, -i);
+        const iso = addDaysISO(todayISO, -i);
         const hrs = Number(((dailyMins[iso] || 0) / 60).toFixed(2));
         labels14.push(formatJalaliDayMonth(iso));
         data14.push(hrs);
@@ -2153,7 +2374,7 @@
     function renderSettings() {
       document.getElementById('setExamTitle').value = state.settings.examTitle || 'مسیر من';
       document.getElementById('setDailyGoal').value = state.settings.dailyGoalHours || 8;
-      populateJalaliSelects('setStart', state.settings.startDate || TODAY_ISO);
+      populateJalaliSelects('setStart', state.settings.startDate || getTodayISO());
       populateJalaliSelects('setTarget', state.settings.targetDate || DEFAULT_TARGET_ISO);
     }
 
@@ -2171,6 +2392,7 @@
       const tM = Number(document.getElementById('setTargetMonth').value);
       const tD = Number(document.getElementById('setTargetDay').value);
       state.settings.targetDate = jalaliToISO(tY, tM, tD);
+      state.settings.updatedAt = Date.now();
 
       saveState();
       renderDashboard();
@@ -2182,7 +2404,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `masire-man-backup-${TODAY_ISO}.json`;
+      a.download = `masire-man-backup-${getTodayISO()}.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast('فایل پشتیبان دانلود شد.');
@@ -2195,11 +2417,17 @@
       reader.onload = () => {
         try {
           const parsed = JSON.parse(reader.result);
-          state = normalizeState(parsed);
-          applyTheme();
+          const restored = normalizeState(parsed);
+          const now = Date.now();
+          restored.resetAt = now;
+          restored.settings.updatedAt = now;
+          restored.sessions.forEach(s => { s.updatedAt = now; });
+          restored.tasks.forEach(t => { t.updatedAt = now; });
+          restored.routines.forEach(r => { r.updatedAt = now; });
+          state = restored;
           saveState();
           renderAll();
-          showToast('پشتیبان با موفقیت بازیابی شد!');
+          showToast('پشتیبان با موفقیت بازیابی و همگام‌سازی شد!');
         } catch {
           showToast('فایل انتخاب‌شده معتبر نیست.');
         }
@@ -2211,11 +2439,12 @@
     function confirmResetToZero() {
       openConfirm(
         'شروع مجدد از صفر',
-        'تمام جلسات مطالعه، کارها و روتین‌ها پاک می‌شوند و فقط بخش‌ها و درس‌های پیش‌فرض باقی می‌مانند. مطمئنی؟',
+        'تمام جلسات مطالعه، کارها و روتین‌ها در همه دستگاه‌ها پاک می‌شوند و فقط بخش‌ها و درس‌های پیش‌فرض باقی می‌مانند. مطمئنی؟',
         () => {
-          const keepDark = state.settings.darkMode;
+          const now = Date.now();
           state = createDefaultState();
-          state.settings.darkMode = keepDark;
+          state.resetAt = now;
+          state.settings.updatedAt = now;
           saveState();
           renderAll();
           showToast('همه‌چیز پاک شد و آماده شروع تازه هستی!');
@@ -2225,11 +2454,12 @@
 
     // ==================== ۱۲. راه‌اندازی اولیه ====================
     function renderAll() {
-      const todayLabel = formatJalaliFull(TODAY_ISO);
+      const todayISO = getTodayISO();
+      const todayLabel = formatJalaliFull(todayISO);
       const sideDate = document.getElementById('sidebarTodayDate');
       const mobDate = document.getElementById('mobileTodayDate');
       if (sideDate) sideDate.textContent = todayLabel;
-      if (mobDate) mobDate.textContent = formatJalaliShort(TODAY_ISO);
+      if (mobDate) mobDate.textContent = formatJalaliShort(todayISO);
 
       renderDashboard();
       if (activeTab === 'daily') renderDaily();
